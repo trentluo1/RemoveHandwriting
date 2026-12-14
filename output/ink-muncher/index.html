@@ -1,0 +1,153 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ink Muncher · 贪吃小怪兽</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100svh;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 35%,#20264b,#090c19 68%);color:#f7f8ff;font:14px system-ui}
+main{width:min(94vw,530px);text-align:center}small{color:#98edff;letter-spacing:3px;font-weight:700;font-size:11px}h1{margin:10px 0 26px;font-size:26px}
+section{width:min(100%,360px);padding:24px;margin:auto;background:linear-gradient(150deg,#262e53,#191b38);border:1px solid #ffffff22;border-radius:24px;box-shadow:0 22px 60px #05072060}
+.wide{width:100%;max-width:470px}header,footer,nav{display:flex;align-items:center;justify-content:space-between;gap:8px}header{font-size:16px;font-weight:600}strong{color:#c6baff;font-variant-numeric:tabular-nums}
+canvas{display:block;width:100%;height:88px;margin-top:12px}.wide canvas{height:108px}
+aside{background:#ffffff20;border-radius:10px;overflow:hidden}i{display:block;height:8px;background:linear-gradient(90deg,#54ddff,#818cf8,#be81ff);border-radius:10px}p{margin:18px 0 0;color:#bec6e5;font-size:13px}nav,footer{margin:24px auto 0;max-width:370px}button{background:#ffffff09;border:1px solid #ffffff20;border-radius:12px;padding:9px 13px;color:inherit;cursor:pointer}button[aria-pressed=true]{background:#7669de55;border-color:#a79aff}footer{margin-top:14px;font-size:12px;color:#acb6d9}input{min-width:0;flex:1;accent-color:#a598ff}output{font-variant-numeric:tabular-nums}
+</style>
+<main><small>INK MUNCHER　/　DEMO</small><h1>贪吃小怪兽</h1>
+<section id="card"><header>正在清理手写笔迹<strong id="pct"></strong></header><canvas aria-label="果冻小怪兽追逐并吞下手写字符"></canvas><aside><i></i></aside><p>Ultra 模拟处理 · 约 30 秒</p></section>
+<nav><button id="mobile" aria-pressed="true">手机</button><button id="desktop" aria-pressed="false">桌面</button><button id="pause">暂停</button><button id="restart">重播</button></nav>
+<footer><input type="range" aria-label="预览时间" min="0" max="30" step=".01" value="0"><output></output></footer></main>
+<script>
+const $=q=>document.querySelector(q), canvas=$('canvas'),c=canvas.getContext('2d'),slider=$('input')
+const H=88
+let W,t=0,last=performance.now(),playing=!matchMedia('(prefers-reduced-motion: reduce)').matches,round=0
+const {sin,cos,PI,exp,abs}=Math,clamp=x=>Math.max(0,Math.min(1,x)),mix=(a,b,k)=>a+(b-a)*k
+function ease(x){x=clamp(x);return x*x*(3-2*x)}
+function resize(){
+ const d=Math.min(devicePixelRatio,3),s=canvas.clientHeight/H
+ canvas.width=canvas.clientWidth*d;canvas.height=canvas.clientHeight*d
+ W=canvas.clientWidth/s;c.setTransform(d*s,0,0,d*s,0,0);draw()
+}
+function oval(x,y,a,b,color){
+ c.beginPath();c.ellipse(x,y,a,b,0,0,2*PI);c.fillStyle=color;c.fill()
+}
+function line(x,y,u,v,a,b,color,w){
+ c.beginPath();c.moveTo(x,y);c.quadraticCurveTo(u,v,a,b);c.strokeStyle=color;c.lineWidth=w;c.lineCap='round';c.stroke()
+}
+const colors=['#77eaff','#ff9fbe','#ffdc84','#baadff']
+function take(pool){
+ return pool.splice(Math.floor(Math.random()*pool.length),1)[0]
+}
+function newMenu(previous){
+ const giant=take([...('0689π?∑B')].filter(ch=>ch!==previous?.[3].char))
+ const pool=[...'0123456789ABCxyz＋−×÷√π∑∞✓✗?☆☺'].filter(ch=>ch!==giant)
+ const drops=[0,1,2,3,4,5,6]
+ const special=Math.random()<.36?take([0,1,2]):-1
+ let palette=[]
+ return Array.from({length:11},(_,i)=>{
+   if(!palette.length)palette=[0,1,2,3]
+   const char=i===3?giant:i===special?take(['♡','!','★']):take(pool)
+   return {char,color:take(palette),scale:i===3?.9+Math.random()*.1:.87+Math.random()*.24,
+     tilt:(Math.random()-.5)*(i===3?.18:.55),drop:i>3?take(drops):0}
+ })
+}
+let menu=newMenu()
+function snack(index,x,y,size,angle){
+ const item=menu[index]
+ food(item.char,x,y,size*item.scale,item.color,angle+item.tilt)
+}
+function food(char,x,y,size,j,angle){
+ if(size<1)return
+ c.save();c.translate(x,y);c.rotate(angle);c.font='italic bold '+size+'px Georgia,serif';c.textAlign='center';c.textBaseline='middle';c.fillStyle=colors[j%4];c.fillText(char,0,0);c.restore()
+}
+function burst(x,y,k){
+ if(k<=0||k>=1)return
+ c.save();c.globalAlpha=1-k
+ for(let j=0;j<8;j++){
+ let a=j*PI/4,r=10+27*k
+ c.save();c.translate(x+r*cos(a),y+r*sin(a)-16*k);c.rotate(a+k*2)
+ c.fillStyle=colors[j%4];c.fillRect(-4,-1,8,2);c.fillRect(-1,-4,2,8);c.restore()
+ }c.restore()
+}
+function draw(){
+ c.clearRect(0,0,W,H)
+ const ramp=(a,b)=>ease((t-a)/(b-a)),pulse=(a,w)=>exp(-(((t-a)/w)**2)),span=(a,b,w=.25)=>ramp(a,a+w)-ramp(b,b+w)
+ const bites=[5.1,7.1,9.1],run=span(0,2)+span(4,9)+span(12,13)+span(21.1,22.15)+span(28.8,29.9)
+ const chew=bites.reduce((v,b)=>v+pulse(b+.16,.19),0),stuck=span(14.3,16.7),full=span(16.9,21,.45)
+ const surprised=span(2.3,3.4)+span(10.6,12.4)+span(22.4,23.7)
+ const suck=span(24.7,28.6),smile=span(18.5,21.5)+span(28.6,29.4)
+ const mouth=Math.max(...bites.map(b=>span(b-.55,b-.08,.19)),span(13.4,16.9),suck,pulse(19.4,.19))
+ const pos=.14+.36*ramp(3.8,9.1)-.15*ramp(11.9,13)+.135*ramp(13.2,14.4)-.31*ramp(21.1,22.4)
+ const x=mix(-35,31+pos*(W-75),ramp(0,2))+stuck*2*sin(t*36)+(W+35)*ramp(28.93,30)
+ const reaction=bites.findIndex(b=>t>b+.09&&t<b+.82)
+ const treat=menu[reaction]?.char
+ const hop=(treat==='!'?14*pulse(bites[reaction]+.42,.16):0)+run*abs(sin(t*8))*7+surprised*pulse(10.95,.2)*12+16*pulse(17.5,.22)+8*pulse(18.14,.17)+9*pulse(22.7,.19)
+ const bob=sin(t*4)*.035,wide=1+bob+.18*chew+.29*full+.09*stuck*sin(t*28)+.08*suck
+ const tall=1-bob-.10*chew+.13*full-.09*stuck*sin(t*28)
+ const y=85-hop, mx=x+16*wide,my=y-19*tall
+ oval(x,85,25,2.6,'#090e2966')
+ c.save();c.translate(x,y)
+ for(let j of [-1,1])oval(j*11+run*4*sin(t*16)*j,-3-run*4*Math.max(0,j*cos(t*16)),8,4,'#8277ed')
+ c.scale(wide,tall)
+ for(let j of [-1,1]){
+ let tip=j*14+sin(t*7+j)*3-run*4
+ line(j*9,-43,j*10,-51,tip,-55,'#ac9cff',2.6);oval(tip,-55,3.5,3.5,j<0?'#64e7ff':'#ffc1dd')
+ }
+ let g=c.createRadialGradient(-11,-42,2,1,-26,32)
+ g.addColorStop(0,'#88eaff');g.addColorStop(.45,'#768bff');g.addColorStop(.84,'#8554ec');g.addColorStop(1,'#5536bc')
+ c.beginPath();c.moveTo(0,-49);c.bezierCurveTo(20,-49,28,-34,27,-19);c.bezierCurveTo(27,4,-27,4,-27,-19);c.bezierCurveTo(-28,-34,-20,-49,0,-49);c.fillStyle=g;c.fill();c.strokeStyle='#bdbaff';c.lineWidth=1;c.stroke()
+ line(-19,-35,-16,-42,-9,-43,'#ffffff99',3)
+ oval(-10,-22,4,2,'#ffa8cc')
+ const blink=pulse(3.6,.07)+pulse(9.7,.08)+pulse(21,.08)
+ for(let j of [-1,1]){
+ let ex=8+j*8.2
+ if(treat==='♡'){
+   oval(ex,-33,7.6,8.7,'white')
+   food('♥',ex,-32,13,1,0)
+ }else if(smile>.5||blink>.6||stuck>.4&&sin(t*12)>0)line(ex-5,-31,ex,-39,ex+5,-31,'#23194b',2.4)
+ else{
+ oval(ex,-33,7.6,8.7+surprised,'white')
+ const px=ex+2.2,py=-32-4*surprised
+ oval(px,py,4.1,5,'#19183e');oval(px-1,py-2,1.5,1.5,'white')
+ }}
+ if(mouth>.05||surprised>.3){
+ const a=3+8.6*mouth,b=3+6*mouth
+ oval(14,-18,a,b,'#25123e');oval(14,-18+b*.6,a*.62,b*.28,'#ff839f')
+ }else line(6,-20,13,-12,20,-20,'#271850',2)
+ oval(-21,-17-3*sin(t*9)*run,5,7,'#8f80ff')
+ c.restore()
+ if(treat==='★'){
+   const phase=(t-bites[reaction]-.09)/.73
+   for(let i=0;i<5;i++){
+     const a=i*PI*.4+phase
+     food('✦',x+34*cos(a),y-29+24*sin(a),14*sin(phase*PI),2,a)
+   }
+ }
+ bites.forEach((b,j)=>{
+ const k=ramp(b-.58,b)
+ snack(j,mix(W*(.47+j*.21),mx,k),mix(66+sin(t*5+j)*4,my,k)-sin(k*PI)*13,26*ramp(.4+j*.4,1+j*.4)*(1-k),k*2)
+ burst(mx,my,(t-b)/.62)
+ })
+ const drop=ramp(10,10.72),pull=ramp(13.5,14.6),swallow=ramp(16.52,17)
+ snack(3,mix(W*.76,mx+15,pull)-swallow*15,mix(-45,54,drop)-11*pulse(11,.17)+pull*(my-54), (76-34*pull)*(1-swallow),stuck*.18*sin(t*27))
+ burst(mx,my,(t-16.9)/.9);burst(x+23,40,(t-19.34)/.78)
+ if(surprised>.3)food('!',x+29,21,22*surprised,2,.22)
+ for(let j=0;j<7;j++){
+ const k=ramp(24.9+.44*j,25.75+.44*j),delay=menu[j+4].drop*.26,fall=ramp(21.5+delay,22.14+delay)
+ const fx=W*(.42+.08*j),fy=mix(-30,63-j%2*30,fall)+4*sin(t*5+j)
+ snack(j+4,mix(fx,mx,k),mix(fy,my,k)-14*sin(k*PI),22*(1-k),.22*sin(j+t*3)+k*5)
+ burst(mx,my,(t-25.75-.44*j)/.39)
+ }
+ const p=Math.round(t/30*100)
+ $('i').style.width=p+'%';$('#pct').textContent=p+'%';slider.value=t;$('output').textContent=t.toFixed(1)+' / 30s'
+}
+function play(value){playing=value;$('#pause').textContent=value?'暂停':'播放';last=performance.now()}
+function tick(now){
+ if(playing&&!document.hidden){t+=Math.max(0,now-last)/1000;if(t>=30){t%=30;round++;menu=newMenu(menu)}draw()}
+ last=now;requestAnimationFrame(tick)
+}
+slider.oninput=()=>{play(false);t=+slider.value;draw()}
+$('#pause').onclick=()=>play(!playing)
+$('#restart').onclick=()=>{t=0;round=0;menu=newMenu(menu);play(true);draw()}
+for(const id of ['desktop','mobile'])$('#'+id).onclick=()=>{
+ $('#card').classList.toggle('wide',id==='desktop')
+ for(const key of ['desktop','mobile'])$('#'+key).setAttribute('aria-pressed',key===id)
+ resize()
+}
+new ResizeObserver(resize).observe(canvas);play(playing);resize();requestAnimationFrame(tick)
+</script></html>
